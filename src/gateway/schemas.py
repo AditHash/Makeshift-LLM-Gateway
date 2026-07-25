@@ -2,19 +2,42 @@ from pydantic import BaseModel
 
 
 class UnifiedRequest(BaseModel):
-    """The gateway's internal request shape — every adapter translates to/from this.
+    """The gateway's internal request shape — every adapter translates this
+    into its provider's own request format in `to_provider()`.
 
-    TODO: define the fields. Look at the three raw calls in src/experiments/
-    (gemini_test.py, groq_test.py, mistral_test.py) and figure out which
-    params are common to all three (those become required/default fields)
-    vs. provider-specific (decide: optional passthrough, or skip for v1).
+    Field-to-provider mapping (see src/experiments/ for the raw calls):
+      - model, messages: passed through by name on all three providers,
+        except Gemini, whose GeminiAdapter must convert `messages`
+        (role: "user"/"assistant") into `contents` (role: "user"/"model").
+      - temperature, max_tokens, top_p: universal generation params, just
+        renamed per provider (e.g. max_tokens -> max_completion_tokens on
+        Groq, -> max_output_tokens on Gemini).
+      - reasoning: maps to Groq's `reasoning_effort` and Gemini's
+        `thinking_level` (different allowed values per provider — that
+        validation belongs in each adapter, not here). Mistral has no
+        equivalent, so this stays optional.
     """
+
+    model: str
+    messages: list[dict[str, str]]
+    temperature: float = 0.5
+    max_tokens: int = 1024
+    top_p: float = 1.0
+    reasoning: str | None = None
 
 
 class UnifiedResponse(BaseModel):
-    """What every adapter normalizes a provider's raw response into.
+    """What every adapter normalizes a provider's raw response into, via
+    `from_provider()`.
 
-    TODO: define the fields. Start minimal (e.g. just the generated text
-    and which model produced it) — you can add usage/token accounting later
-    once you build cost tracking.
+    Field-to-provider mapping:
+      - content: the generated text. Groq -> chunk.choices[0].delta.content
+        (streamed) or .message.content (non-stream); Mistral ->
+        response.choices[0].message.content; Gemini -> interaction.output_text.
+      - model: which model actually produced the response — useful once
+        the gateway is routing across providers and you need to know what
+        was called, not just what was requested.
     """
+
+    content: str
+    model: str
