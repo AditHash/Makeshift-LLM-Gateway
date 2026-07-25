@@ -74,9 +74,9 @@ uv run uvicorn gateway.main:app --reload
 
 ```python
 from gateway.keys import generate_key
-print(generate_key("my-app"))   # sk-... — server must be running in the
-                                 # same process for this to be visible to
-                                 # it; see "Known limitations" below
+print(generate_key("my-app"))   # sk-... — persisted to gateway.db (SQLite),
+                                 # so this works even from a separate script
+                                 # while the server is running elsewhere
 ```
 
 ```bash
@@ -94,12 +94,11 @@ providers — same call shape either way.
 
 ## Known limitations
 
-- Virtual API keys (`src/gateway/keys.py`) are stored in an in-memory
-  dict — they don't survive a server restart (or `--reload`'s auto-restart
-  on file changes), and a key generated from a separate script/process is
-  invisible to the running server, since it's a different process's
-  memory. Fine for this POC; would move to real persistence once usage
-  tracking needs keys to survive restarts.
+- Virtual API keys (`src/gateway/keys.py`) are stored in SQLite
+  (`gateway.db`, gitignored) as a hash — the raw key is shown once at
+  creation and never persisted, only its SHA-256 hash. There's no
+  expiry/revocation and no separate concept of a "user" yet (a key just
+  carries a free-text `name`).
 - Streaming only works for Groq — `MistralAdapter.stream()` /
   `GeminiAdapter.stream()` raise `NotImplementedError` for now.
 - All adapters are synchronous (blocking SDK calls); FastAPI dispatches
@@ -110,9 +109,6 @@ providers — same call shape either way.
 
 No test framework wired up yet — smoke-test by running the snippets above
 (or `tests/test_adapters.py` once it's filled in) against real API keys.
-For testing auth/keys together in one process (so the in-memory key store
-is actually shared), use `fastapi.testclient.TestClient` rather than a
-separate curl + `uv run python -c ...` pair.
 
 ## Status
 
@@ -124,10 +120,11 @@ separate curl + `uv run python -c ...` pair.
 - [x] Router with provider/model prefix dispatch
 - [x] FastAPI server (`POST /v1/chat`)
 - [x] SSE streaming (Groq only)
-- [x] Virtual API keys (in-memory)
+- [x] Virtual API keys (SQLite, hashed at rest)
 - [x] Bearer token auth on `/v1/chat`
 
 **Not started**
+- [ ] User management (keys currently carry a free-text `name`, no real user/account entity or key-to-user ownership model)
 - [ ] Streaming for Mistral and Gemini
 - [ ] Rate limiting (Redis token bucket per key)
 - [ ] Retry / fallback across providers
@@ -137,7 +134,7 @@ separate curl + `uv run python -c ...` pair.
 - [ ] Semantic caching
 - [ ] Load balancing across multiple keys per provider
 - [ ] Async adapters (currently synchronous, threadpool-dispatched)
-- [ ] Persistent virtual key storage (currently in-memory, lost on restart)
+- [ ] Key expiry / revocation
 
 ## Changelog
 
@@ -154,3 +151,7 @@ separate curl + `uv run python -c ...` pair.
   SDK streaming shapes are verified live.
 - Added in-memory virtual API keys (`src/gateway/keys.py`) and Bearer
   token auth (`src/gateway/auth.py`) on `/v1/chat`.
+- Moved virtual key storage from in-memory to SQLite (`gateway.db`),
+  storing only a SHA-256 hash of each key — needed once real users hold
+  these keys, since a key must survive restarts and be visible across
+  processes, and a leaked DB shouldn't hand out usable credentials.
