@@ -53,6 +53,8 @@ cp .env.example .env   # fill in GROQ_API_KEY / MISTRAL_API_KEY / GEMINI_API_KEY
 
 ## Usage
 
+Direct Python call:
+
 ```python
 from gateway.router import route
 from gateway.schemas import UnifiedRequest
@@ -64,13 +66,53 @@ resp = route(UnifiedRequest(
 print(resp.content)
 ```
 
+Over HTTP:
+
+```bash
+uv run uvicorn gateway.main:app --reload
+```
+
+```python
+from gateway.keys import generate_key
+print(generate_key("my-app"))   # sk-... — server must be running in the
+                                 # same process for this to be visible to
+                                 # it; see "Known limitations" below
+```
+
+```bash
+curl -X POST http://127.0.0.1:8000/v1/chat \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer sk-..." \
+  -d '{"model": "groq/openai/gpt-oss-120b", "messages": [{"role": "user", "content": "hi"}]}'
+```
+
+Add `"stream": true` to the body and `curl -N` to see it stream (Groq only
+for now — Mistral/Gemini streaming isn't implemented yet).
+
 Swap the `model` prefix (`groq/`, `mistral/`, `gemini/`) to switch
 providers — same call shape either way.
 
+## Known limitations
+
+- Virtual API keys (`src/gateway/keys.py`) are stored in an in-memory
+  dict — they don't survive a server restart (or `--reload`'s auto-restart
+  on file changes), and a key generated from a separate script/process is
+  invisible to the running server, since it's a different process's
+  memory. Fine for this POC; would move to real persistence once usage
+  tracking needs keys to survive restarts.
+- Streaming only works for Groq — `MistralAdapter.stream()` /
+  `GeminiAdapter.stream()` raise `NotImplementedError` for now.
+- All adapters are synchronous (blocking SDK calls); FastAPI dispatches
+  them to a threadpool, which is correct today, but an async rewrite of
+  the adapters is still a real future step, not done yet.
+
 ## Testing
 
-No test framework wired up yet — smoke-test by running the snippet above
+No test framework wired up yet — smoke-test by running the snippets above
 (or `tests/test_adapters.py` once it's filled in) against real API keys.
+For testing auth/keys together in one process (so the in-memory key store
+is actually shared), use `fastapi.testclient.TestClient` rather than a
+separate curl + `uv run python -c ...` pair.
 
 ## Status
 
@@ -80,11 +122,13 @@ No test framework wired up yet — smoke-test by running the snippet above
 - [x] Mistral adapter
 - [x] Gemini adapter (multi-turn + system message translation)
 - [x] Router with provider/model prefix dispatch
+- [x] FastAPI server (`POST /v1/chat`)
+- [x] SSE streaming (Groq only)
+- [x] Virtual API keys (in-memory)
+- [x] Bearer token auth on `/v1/chat`
 
 **Not started**
-- [ ] FastAPI server (`POST /v1/chat`) — nothing works over HTTP yet
-- [ ] Streaming responses (SSE)
-- [ ] Virtual API keys / auth (gateway-issued keys mapped to real provider keys)
+- [ ] Streaming for Mistral and Gemini
 - [ ] Rate limiting (Redis token bucket per key)
 - [ ] Retry / fallback across providers
 - [ ] Usage logging + cost tracking (persisted, not just printed)
@@ -92,6 +136,8 @@ No test framework wired up yet — smoke-test by running the snippet above
 - [ ] Smart/policy-based routing (auto-selecting a provider, not caller-specified)
 - [ ] Semantic caching
 - [ ] Load balancing across multiple keys per provider
+- [ ] Async adapters (currently synchronous, threadpool-dispatched)
+- [ ] Persistent virtual key storage (currently in-memory, lost on restart)
 
 ## Changelog
 
@@ -101,3 +147,10 @@ No test framework wired up yet — smoke-test by running the snippet above
 - Defined `UnifiedRequest` / `UnifiedResponse`.
 - Implemented and live-tested Groq, Mistral, and Gemini adapters.
 - Added `route()` — provider/model-prefix dispatch, LiteLLM-style.
+- Added a FastAPI server (`POST /v1/chat`), synchronous for now since the
+  adapters are still blocking SDK calls.
+- Added SSE streaming for Groq (`stream()` on `BaseAdapter`); Mistral and
+  Gemini stream() placeholders raise `NotImplementedError` until their
+  SDK streaming shapes are verified live.
+- Added in-memory virtual API keys (`src/gateway/keys.py`) and Bearer
+  token auth (`src/gateway/auth.py`) on `/v1/chat`.
