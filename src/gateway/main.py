@@ -1,6 +1,7 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 
+from gateway.auth import require_api_key
 from gateway.router import resolve, route
 from gateway.schemas import UnifiedRequest, UnifiedResponse
 
@@ -13,7 +14,7 @@ def _sse(adapter, provider_request):
 
 
 @app.post("/v1/chat")
-def chat(request: UnifiedRequest):
+def chat(request: UnifiedRequest, _caller: dict = Depends(require_api_key)):
     try:
         if request.stream:
             adapter, provider_request = resolve(request)
