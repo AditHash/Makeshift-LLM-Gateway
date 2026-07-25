@@ -12,6 +12,8 @@ dependencies = [
     "groq>=1.6.0",
     "google-genai>=2.14.0",
     "uvicorn[standard]>=0.51.0",
+    "bcrypt>=5.0.0",
+    "pyjwt>=2.13.0",
 ]
 
 [build-system]
