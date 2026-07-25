@@ -1,8 +1,10 @@
+from collections.abc import Iterator
+
 from mistralai.client import Mistral
 
 from gateway import config
 from gateway.adapters.base import BaseAdapter
-from gateway.schemas import UnifiedRequest, UnifiedResponse
+from gateway.schemas import StreamChunk, UnifiedRequest, UnifiedResponse
 
 # Reference: src/experiments/mistral_test.py — client.chat.complete(), also
 # OpenAI-shaped for the plain stateless call. Mistral has no equivalent of
@@ -33,3 +35,9 @@ class MistralAdapter(BaseAdapter):
         payload = self.to_provider(request)
         raw_response = self.client.chat.complete(**payload)
         return self.from_provider(raw_response)
+
+    def stream(self, request: UnifiedRequest) -> Iterator[StreamChunk]:
+        # TODO: client.chat.stream(**payload) exists on the installed SDK,
+        # but the exact event shape (event.data.choices[0].delta.content?)
+        # hasn't been verified live yet. Groq streaming ships first.
+        raise NotImplementedError("Mistral streaming not implemented yet")

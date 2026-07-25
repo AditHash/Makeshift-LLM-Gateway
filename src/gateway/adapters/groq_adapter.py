@@ -1,8 +1,10 @@
+from collections.abc import Iterator
+
 from groq import Groq
 
 from gateway import config
 from gateway.adapters.base import BaseAdapter
-from gateway.schemas import UnifiedRequest, UnifiedResponse
+from gateway.schemas import StreamChunk, UnifiedRequest, UnifiedResponse
 
 # Reference: src/experiments/groq_test.py — OpenAI-compatible shape,
 # close to an identity mapping. The only real translation is the field
@@ -36,3 +38,11 @@ class GroqAdapter(BaseAdapter):
         payload = self.to_provider(request)
         raw_response = self.client.chat.completions.create(**payload)
         return self.from_provider(raw_response)
+
+    def stream(self, request: UnifiedRequest) -> Iterator[StreamChunk]:
+        payload = self.to_provider(request)
+        payload["stream"] = True
+        for chunk in self.client.chat.completions.create(**payload):
+            delta = chunk.choices[0].delta.content
+            if delta:
+                yield StreamChunk(content=delta)

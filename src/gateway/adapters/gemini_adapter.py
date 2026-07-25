@@ -1,8 +1,10 @@
+from collections.abc import Iterator
+
 from google import genai
 
 from gateway import config
 from gateway.adapters.base import BaseAdapter
-from gateway.schemas import UnifiedRequest, UnifiedResponse
+from gateway.schemas import StreamChunk, UnifiedRequest, UnifiedResponse
 
 # Reference: src/experiments/gemini_test.py used client.interactions.create()
 # with a single `input` string, which can't carry multi-turn/role structure.
@@ -56,3 +58,10 @@ class GeminiAdapter(BaseAdapter):
         payload = self.to_provider(request)
         raw_response = self.client.models.generate_content(**payload)
         return self.from_provider(raw_response)
+
+    def stream(self, request: UnifiedRequest) -> Iterator[StreamChunk]:
+        # TODO: client.models.generate_content_stream(**payload) exists on
+        # the installed SDK, but whether each chunk's .text is the
+        # incremental delta or the cumulative text hasn't been verified
+        # live yet. Groq streaming ships first.
+        raise NotImplementedError("Gemini streaming not implemented yet")

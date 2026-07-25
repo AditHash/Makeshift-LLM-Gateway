@@ -21,10 +21,11 @@ def get_adapter(provider: str) -> BaseAdapter:
         raise ValueError(f"Unknown provider: {provider!r}. Known providers: {list(ADAPTERS)}")
 
 
-def route(request: UnifiedRequest) -> UnifiedResponse:
-    """LiteLLM/OpenRouter-style entrypoint: model is "<provider>/<model>",
-    e.g. "groq/openai/gpt-oss-120b" or "gemini/gemini-3.5-flash" — the
-    provider is a prefix on the model string, not a separate argument.
+def resolve(request: UnifiedRequest) -> tuple[BaseAdapter, UnifiedRequest]:
+    """Shared by route() and streaming: parse "<provider>/<model>" (e.g.
+    "groq/openai/gpt-oss-120b" or "gemini/gemini-3.5-flash") and return the
+    matching adapter plus a copy of the request with the provider prefix
+    stripped back off the model field.
 
     str.partition splits on the *first* "/" only, which matters here since
     Groq's own model names already contain a slash (openai/gpt-oss-120b).
@@ -36,4 +37,12 @@ def route(request: UnifiedRequest) -> UnifiedResponse:
         )
     adapter = get_adapter(provider)
     provider_request = request.model_copy(update={"model": model})
+    return adapter, provider_request
+
+
+def route(request: UnifiedRequest) -> UnifiedResponse:
+    """LiteLLM/OpenRouter-style entrypoint: model is "<provider>/<model>",
+    the provider is a prefix on the model string, not a separate argument.
+    """
+    adapter, provider_request = resolve(request)
     return adapter.call(provider_request)

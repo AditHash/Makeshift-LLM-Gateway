@@ -24,6 +24,16 @@ class UnifiedRequest(BaseModel):
     max_tokens: int = 1024
     top_p: float = 1.0
     reasoning: str | None = None
+    stream: bool = False
+
+
+class StreamChunk(BaseModel):
+    """One incremental piece of a streamed response — what `adapter.stream()`
+    yields, translated the same way `from_provider()` translates a full
+    response. `main.py` frames each chunk as one SSE `data: ...` event.
+    """
+
+    content: str
 
 
 class UnifiedResponse(BaseModel):
