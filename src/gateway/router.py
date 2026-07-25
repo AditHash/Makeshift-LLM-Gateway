@@ -1,19 +1,20 @@
-"""Maps a provider name to its adapter instance.
+from gateway.adapters.base import BaseAdapter
+from gateway.adapters.gemini_adapter import GeminiAdapter
+from gateway.adapters.groq_adapter import GroqAdapter
+from gateway.adapters.mistral_adapter import MistralAdapter
 
-TODO: once the three adapters actually work (tested standalone), wire
-them up here, e.g.:
+# Plain lookup table for now — the caller picks the provider explicitly.
+# Smart/policy-based routing (auto-selecting a provider from the request
+# instead of taking it as a field) is a later step, on top of this.
+ADAPTERS: dict[str, BaseAdapter] = {
+    "groq": GroqAdapter(),
+    "gemini": GeminiAdapter(),
+    "mistral": MistralAdapter(),
+}
 
-    from gateway.adapters.groq_adapter import GroqAdapter
-    from gateway.adapters.gemini_adapter import GeminiAdapter
-    from gateway.adapters.mistral_adapter import MistralAdapter
 
-    ADAPTERS = {
-        "groq": GroqAdapter(),
-        "gemini": GeminiAdapter(),
-        "mistral": MistralAdapter(),
-    }
-
-Smart/policy-based routing (choosing a provider automatically rather than
-taking it as an explicit request field) comes later — this file starts as
-a plain lookup table.
-"""
+def get_adapter(provider: str) -> BaseAdapter:
+    try:
+        return ADAPTERS[provider]
+    except KeyError:
+        raise ValueError(f"Unknown provider: {provider!r}. Known providers: {list(ADAPTERS)}")
