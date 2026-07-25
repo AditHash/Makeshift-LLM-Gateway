@@ -1,9 +1,14 @@
-"""FastAPI entrypoint — not wired up yet.
+from fastapi import FastAPI, HTTPException
 
-Build order: get the three adapters working standalone first (call them
-from a plain script/REPL, no server involved), then come back and add a
-POST /v1/chat endpoint here that uses gateway.router.ADAPTERS.
+from gateway.router import route
+from gateway.schemas import UnifiedRequest, UnifiedResponse
 
-fastapi/uvicorn aren't in pyproject.toml yet on purpose — add them
-(`uv add fastapi uvicorn`) once you actually reach this step.
-"""
+app = FastAPI()
+
+
+@app.post("/v1/chat", response_model=UnifiedResponse)
+def chat(request: UnifiedRequest) -> UnifiedResponse:
+    try:
+        return route(request)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
